@@ -7,7 +7,7 @@
   <packaging>pom</packaging>
   <properties>
     <java.version>25</java.version>
-    <V.dev.hiconic.platescript>1.0.0-rc</V.dev.hiconic.platescript>
+    <V.dev.hiconic.platescript>[1.0,1.1)</V.dev.hiconic.platescript>
     <V.com.braintribe.gm>[2.0,2.1)</V.com.braintribe.gm>
     <V.com.braintribe.testing>[2.0,2.1)</V.com.braintribe.testing>
   </properties>

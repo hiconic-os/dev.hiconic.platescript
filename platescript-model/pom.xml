@@ -3,7 +3,7 @@
     <parent>
         <groupId>dev.hiconic.platescript</groupId>
         <artifactId>parent</artifactId>
-        <version>1.0.0-rc</version>
+        <version>[1.0,1.1)</version>
     </parent>
     <artifactId>platescript-model</artifactId>
     <version>1.0.0</version>
