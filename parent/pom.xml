@@ -1,0 +1,14 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.hiconic.platescript</groupId>
+  <artifactId>parent</artifactId>
+  <name>PlateScript Parent</name>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <properties>
+    <java.version>25</java.version>
+    <V.dev.hiconic.platescript>1.0.0-rc</V.dev.hiconic.platescript>
+    <V.com.braintribe.gm>[2.0,2.1)</V.com.braintribe.gm>
+    <V.com.braintribe.testing>[2.0,2.1)</V.com.braintribe.testing>
+  </properties>
+</project>
