@@ -6,6 +6,7 @@ import com.braintribe.model.generic.reflection.EntityTypes;
 import com.braintribe.model.generic.reflection.PropertyLiteral;
 
 import dev.hiconic.template.model.core.vd.ControlFlowExpression;
+import dev.hiconic.template.model.core.vd.ExpressionBlock;
 
 /** A lexical PlateScript function with a virtual, modeled argument signature. */
 @Alias("function")
@@ -22,8 +23,8 @@ public interface FunctionDefinition extends ControlFlowExpression {
 	void setName(String name);
 	RuntimeTypeSpecification getArgumentType();
 	void setArgumentType(RuntimeTypeSpecification argumentType);
-	Object getBody();
-	void setBody(Object body);
+	ExpressionBlock getBody();
+	void setBody(ExpressionBlock body);
 	String getReceiverType();
 	void setReceiverType(String receiverType);
 	String getOperator();

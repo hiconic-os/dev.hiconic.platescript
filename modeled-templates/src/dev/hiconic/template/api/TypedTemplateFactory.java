@@ -102,7 +102,7 @@ public final class TypedTemplateFactory<I> {
 		CmdResolver expertCmdResolver = effectiveExpertCmdResolver();
 		StandardTemplateApiResolver resolver = new StandardTemplateApiResolver(
 				registry, rootType, factory.rootVariable(), inputCmdResolver, expertCmdResolver,
-				factory.templates());
+				factory.templates(), factory.libraries());
 		StandardTemplateParser parser = new StandardTemplateParser(resolver, resolver, factory.options());
 		Maybe<TemplateNode> parsed = parser.parse(source);
 		if (parsed.isUnsatisfied())

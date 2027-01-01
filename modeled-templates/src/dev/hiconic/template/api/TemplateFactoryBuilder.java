@@ -22,6 +22,14 @@ public final class TemplateFactoryBuilder {
 	private boolean allowNoEscape = true;
 	private TemplateEvaluationDefaults defaults = TemplateDefaults.standard();
 	private final Map<String, Template<?>> templates = new LinkedHashMap<>();
+	private final Map<String, PlateScriptLibrary> libraries = new LinkedHashMap<>();
+
+	public TemplateFactoryBuilder withLibrary(PlateScriptLibrary library) {
+		Objects.requireNonNull(library, "library");
+		if (libraries.putIfAbsent(library.name(), library) != null)
+			throw new IllegalArgumentException("PlateScript library already registered: " + library.name());
+		return this;
+	}
 
 	public TemplateFactoryBuilder configure(Consumer<TemplateExpertRegistry> configurer) {
 		configurers.add(Objects.requireNonNull(configurer, "configurer"));
@@ -98,6 +106,6 @@ public final class TemplateFactoryBuilder {
 
 	public TemplateFactory build() {
 		return new TemplateFactory(TemplateFactory.lazyRegistry(configurers), options, rootVariable,
-				inputCmdResolver, expertCmdResolver, allowNoEscape, defaults, templates);
+				inputCmdResolver, expertCmdResolver, allowNoEscape, defaults, templates, libraries);
 	}
 }

@@ -12,6 +12,8 @@ import com.braintribe.model.generic.GenericEntity;
 import com.braintribe.model.generic.reflection.Property;
 import dev.hiconic.platescript.store.FileJsonExecutionStateStore;
 import dev.hiconic.template.api.TemplateFactories;
+import dev.hiconic.template.api.PlateScriptLibrary;
+import dev.hiconic.template.model.core.decl.FunctionDefinition;
 import dev.hiconic.template.api.StandardOperatorForms;
 
 import dev.hiconic.template.model.core.CheckpointDefinition;
@@ -42,6 +44,31 @@ import dev.hiconic.template.model.runtime.ExecutionState;
 import dev.hiconic.template.model.runtime.ExecutionStatus;
 
 public class PlateScriptEngineTest {
+	@Test
+	public void virtualFunctionSignaturesSurviveJsonRoundTrip() {
+		var compiled = PlateScriptLibrary.compile("words",
+				"function greet(name: string): string { name + \"!\"; }",
+				TemplateFactories.text().withRoot(String.class));
+		assertTrue(compiled.isSatisfied() ? "" : compiled.whyUnsatisfied().stringify(), compiled.isSatisfied());
+		FunctionDefinition definition = compiled.get().functions().getFirst();
+		JsonStreamMarshaller marshaller = new JsonStreamMarshaller();
+		FunctionDefinition restored = (FunctionDefinition) marshaller.decode(marshaller.encode(definition));
+		assertEquals("greet", restored.getName());
+		assertEquals("string", restored.getResultType());
+		assertEquals("name", restored.getArgumentType().getProperties().getFirst().getName());
+		assertEquals("string", restored.getArgumentType().getProperties().getFirst().getTypeSignature());
+		assertNotNull(restored.getBody());
+		var script = TemplateFactories.text().withRoot(String.class)
+				.parseScript("function greet(name: string): string { name + \"!\"; }; greet(\"Ada\")");
+		assertTrue(script.isSatisfied() ? "" : script.whyUnsatisfied().stringify(), script.isSatisfied());
+		ExecutionState waitingToRun = PLAIN.start(script.get());
+		ExecutionState reloaded = (ExecutionState) marshaller.decode(marshaller.encode(waitingToRun));
+		var expressions = reloaded.getFrames().getFirst().getBlock().getExpressions();
+		assertTrue(expressions.getFirst() instanceof FunctionDefinition);
+		assertTrue(expressions.get(1) instanceof dev.hiconic.template.model.core.vd.InvokeFunction);
+		assertEquals("greet", ((dev.hiconic.template.model.core.vd.InvokeFunction) expressions.get(1))
+				.getDefinition().getName());
+	}
 	@Test
 	public void extractedSyntaxAndTemplateOperatorViewAgree() {
 		assertEquals(PlateScriptOperatorForms.all().size(), StandardOperatorForms.all().size());

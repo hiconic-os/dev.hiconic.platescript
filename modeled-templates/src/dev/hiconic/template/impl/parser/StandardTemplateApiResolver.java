@@ -39,6 +39,7 @@ import dev.hiconic.template.api.TemplateExpertRegistry;
 import dev.hiconic.template.api.MemberFunctionBinding;
 import dev.hiconic.template.api.MemberFunctionTypes;
 import dev.hiconic.template.api.Template;
+import dev.hiconic.template.api.PlateScriptLibrary;
 import dev.hiconic.template.api.TemplateParserResolver;
 import dev.hiconic.template.api.ValidationContext;
 import dev.hiconic.template.api.VdEvaluator;
@@ -142,6 +143,8 @@ public class StandardTemplateApiResolver implements TemplateParserResolver, Temp
 			new ReflectedInstructionNormalizer(this::resolveExpectedValue, this::recordArgumentType, this::expectedArgumentType);
 	private final TemplateDeclarationScope declarationScope = new TemplateDeclarationScope();
 	private final Deque<Map<String, List<FunctionDefinition>>> functionScopes = new ArrayDeque<>();
+	private final Map<String, PlateScriptLibrary> libraries;
+	private final Map<String, PlateScriptLibrary> importedLibraries = new LinkedHashMap<>();
 	final TemplateSymbolTable symbols = new TemplateSymbolTable();
 	private final RuntimeInstructionNormalizer runtimeInstructionNormalizer = new RuntimeInstructionNormalizer(this, this::resolveExpectedValue);
 	private final TemplateInstructionCallResolver instructionCallResolver =
@@ -188,7 +191,14 @@ public class StandardTemplateApiResolver implements TemplateParserResolver, Temp
 	public StandardTemplateApiResolver(ConfigurableTemplateExpertRegistry registry, GenericModelType rootType,
 			String rootVariable, CmdResolver inputCmdResolver, CmdResolver expertCmdResolver,
 			Map<String, Template<?>> templates) {
+		this(registry, rootType, rootVariable, inputCmdResolver, expertCmdResolver, templates, Map.of());
+	}
+
+	public StandardTemplateApiResolver(ConfigurableTemplateExpertRegistry registry, GenericModelType rootType,
+			String rootVariable, CmdResolver inputCmdResolver, CmdResolver expertCmdResolver,
+			Map<String, Template<?>> templates, Map<String, PlateScriptLibrary> libraries) {
 		this.registry = registry;
+		this.libraries = Map.copyOf(libraries);
 		registry.expressionForms().forEach(expressionForms::register);
 		this.inputCmdResolver = inputCmdResolver;
 		this.rootType = rootType;
@@ -855,6 +865,7 @@ public class StandardTemplateApiResolver implements TemplateParserResolver, Temp
 			return Maybe.empty(ParseError.create("Prefix calls are no longer PlateScript syntax; use function(arguments)"));
 		if (source.isEmpty())
 			return Maybe.empty(ParseError.create("Missing expression"));
+		if (source.startsWith("import ")) return importLibrary(source);
 		List<Token> pipeline = splitPipeline(source);
 		if (pipeline.size() > 1)
 			return resolvePlateScriptPipeline(source, pipeline, expectedType);
@@ -1084,6 +1095,15 @@ public class StandardTemplateApiResolver implements TemplateParserResolver, Temp
 		Maybe<PlateScriptCall> call = parsePlateScriptCall(source.substring(dot + 1).trim());
 		if (call == null) return null;
 		if (call.isUnsatisfied()) return Maybe.empty(call.whyUnsatisfied());
+		PlateScriptLibrary library = importedLibraries.get(source.substring(0, dot).trim());
+		if (library != null) {
+			List<FunctionDefinition> definitions = library.functions().stream()
+					.filter(function -> function.getReceiverType() == null && function.getName().equals(call.get().name())).toList();
+			if (definitions.isEmpty()) return Maybe.empty(ParseError.create("No function '" + call.get().name()
+					+ "' in library " + library.name()));
+			if (definitions.size() != 1) return Maybe.empty(ParseError.create("Ambiguous library function: " + call.get().name()));
+			return invokeDeclaredFunction(definitions.getFirst(), call.get().arguments());
+		}
 		Maybe<ParsedValueExpression> receiver = resolveValueExpression(source.substring(0, dot), false);
 		if (receiver.isUnsatisfied()) return receiver;
 		Maybe<ParsedValueExpression> declared = resolveDeclaredFunction(call.get(), receiver.get(), false);
@@ -1097,6 +1117,19 @@ public class StandardTemplateApiResolver implements TemplateParserResolver, Temp
 		if (candidates.size() > 1) return Maybe.empty(ParseError.create("Ambiguous member function '" + call.get().name()
 				+ "' for " + receiver.get().type().getTypeSignature()));
 		return normalizeMember(candidates.getFirst(), receiver.get(), call.get().arguments());
+	}
+
+	private Maybe<ParsedValueExpression> importLibrary(String source) {
+		if (!expressionForms.isTopLevelScript())
+			return Maybe.empty(ParseError.create("Library imports are only allowed at script top level"));
+		var matcher = java.util.regex.Pattern.compile("import\\s+\"([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)\"\\s+as\\s+([A-Za-z_][A-Za-z0-9_]*)")
+				.matcher(source);
+		if (!matcher.matches()) return Maybe.empty(ParseError.create("Expected import \"library\" as alias"));
+		PlateScriptLibrary library = libraries.get(matcher.group(1));
+		if (library == null) return Maybe.empty(ParseError.create("PlateScript library is not available: " + matcher.group(1)));
+		if (importedLibraries.putIfAbsent(matcher.group(2), library) != null)
+			return Maybe.empty(ParseError.create("Library alias already imported: " + matcher.group(2)));
+		return Maybe.complete(new ParsedValueExpression(Neutral.T.create(), Neutral.T));
 	}
 
 	/** Continue a modeled path after a call, for example resolution.classpath().entries. */
@@ -1359,9 +1392,7 @@ public class StandardTemplateApiResolver implements TemplateParserResolver, Temp
 			if (!resultType.isAssignableFrom(body.get().type()))
 				return Maybe.empty(ParseError.create("Function " + declaredName + " returns "
 						+ body.get().type().getTypeSignature() + ", expected " + resultType.getTypeSignature()));
-			if (body.get().value() instanceof ValueDescriptor descriptor)
-				FunctionDefinition.body.property().setVdDirect(definition, descriptor);
-			else definition.setBody(body.get().value());
+			definition.setBody((ExpressionBlock) body.get().value());
 		} finally {
 			exitFunctionScope();
 			validationScope.exit();

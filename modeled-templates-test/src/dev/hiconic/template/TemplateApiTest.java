@@ -32,6 +32,8 @@ import com.braintribe.model.processing.meta.oracle.BasicModelOracle;
 import dev.hiconic.template.api.Template;
 import dev.hiconic.template.api.TemplateFactories;
 import dev.hiconic.template.api.TemplateFactory;
+import dev.hiconic.template.api.PlateScriptLibrary;
+import dev.hiconic.platescript.library.impl.ClasspathPlateScriptLibraries;
 import dev.hiconic.template.api.TemplateDefaults;
 import dev.hiconic.template.api.ExpressionFormExpert;
 import dev.hiconic.template.impl.parser.StandardExpressionFormSemantics;
@@ -53,6 +55,58 @@ import dev.hiconic.template.test.model.TemplateTestInput;
 import dev.hiconic.template.test.model.TemporalTestInput;
 
 public class TemplateApiTest {
+	@Test
+	public void jarPackagedScriptLibraryResolvesItsOwnResource() throws Exception {
+		var jar = java.nio.file.Files.createTempFile("platescript-library-", ".jar");
+		try {
+			try (var output = new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(jar))) {
+				output.putNextEntry(new java.util.jar.JarEntry(ClasspathPlateScriptLibraries.DESCRIPTOR));
+				output.write("jarwords=example/words.plate\n".getBytes(StandardCharsets.UTF_8));
+				output.closeEntry();
+				output.putNextEntry(new java.util.jar.JarEntry("example/words.plate"));
+				output.write("function greet(name: string): string { name + \"!\"; }"
+						.getBytes(StandardCharsets.UTF_8));
+				output.closeEntry();
+			}
+			try (var loader = new java.net.URLClassLoader(new java.net.URL[] { jar.toUri().toURL() }, null)) {
+				var catalog = new ClasspathPlateScriptLibraries(loader);
+				assertEquals(java.util.Set.of("jarwords"), catalog.sources().keySet());
+			}
+		} finally {
+			java.nio.file.Files.deleteIfExists(jar);
+		}
+	}
+	@Test
+	public void classpathScriptLibraryNeedsOnlyAResourceDescriptor() {
+		var catalog = new ClasspathPlateScriptLibraries(getClass().getClassLoader());
+		assertTrue(catalog.sources().containsKey("words"));
+		var factory = PlateScriptLibrary.installAll(TemplateFactories.text(),
+				com.braintribe.model.generic.reflection.SimpleTypes.TYPE_STRING, catalog.sources()).withRoot(String.class);
+		var parsed = factory.parse("%{ import \"words\" as words; }${words.greet(\"Ada\")}");
+		assertTrue(parsed.isSatisfied() ? "" : parsed.whyUnsatisfied().stringify(), parsed.isSatisfied());
+		assertEquals("Ada!", parsed.get().evaluateToString("ignored"));
+		try {
+			catalog.registerSource("words", "function other(): string { \"no\"; }");
+			throw new AssertionError("duplicate library accepted");
+		} catch (IllegalArgumentException expected) {
+			assertTrue(expected.getMessage().contains("Duplicate"));
+		}
+	}
+	@Test
+	public void importsACompiledLibraryByAlias() {
+		var base = TemplateFactories.text();
+		var compiled = PlateScriptLibrary.compile("words",
+				"function greet(name: string): string { name + \"!\"; }",
+				base.withRoot(String.class));
+		assertTrue(compiled.isSatisfied() ? "" : compiled.whyUnsatisfied().stringify(), compiled.isSatisfied());
+		var factory = base.withLibrary(compiled.get()).withRoot(String.class);
+		var parsed = factory.parse("%{ import \"words\" as words; }${words.greet(\"Ada\")}");
+		assertTrue(parsed.isSatisfied() ? "" : parsed.whyUnsatisfied().stringify(), parsed.isSatisfied());
+		assertEquals("Ada!", parsed.get().evaluateToString("ignored"));
+		assertTrue(factory.parse("${words.greet(\"Ada\")}").isUnsatisfied());
+		assertTrue(factory.parse("${import \"words\" as words}").isUnsatisfied());
+		assertTrue(factory.parse("%{ import \"missing\" as missing; }").isUnsatisfied());
+	}
 	@Test
 	public void memberResultsCanBeNavigatedAndCalledWithoutParentheses() {
 		var factory = TemplateFactories.text().configure(registry -> {

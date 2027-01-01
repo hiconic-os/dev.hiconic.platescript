@@ -29,10 +29,8 @@ public class InvokeFunctionEvaluator implements VdEvaluator<InvokeFunction, Obje
 					descriptor == null ? argument.getValue() : context.evaluate(descriptor)));
 		}
 		AtomicReference<Object> result = new AtomicReference<>();
-		ValueDescriptor body = dev.hiconic.template.model.core.decl.FunctionDefinition.body.property()
-				.getVdDirect(call.getDefinition());
 		context.withVariables(arguments, () -> result.set(TemplateValues.evaluate(context,
-				body == null ? call.getDefinition().getBody() : body)));
+				call.getDefinition().getBody())));
 		return Maybe.complete(result.get());
 	}
 }

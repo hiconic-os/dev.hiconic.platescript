@@ -32,6 +32,7 @@ public final class TemplateFactory {
 	private final boolean allowNoEscape;
 	private final TemplateEvaluationDefaults defaults;
 	private final Map<String, Template<?>> templates;
+	private final Map<String, PlateScriptLibrary> libraries;
 
 	TemplateFactory(List<Consumer<TemplateExpertRegistry>> configurers, TemplateParserOptions options,
 			String rootVariable, CmdResolver cmdResolver, boolean allowNoEscape) {
@@ -43,12 +44,20 @@ public final class TemplateFactory {
 			String rootVariable, CmdResolver inputCmdResolver, CmdResolver expertCmdResolver, boolean allowNoEscape,
 			TemplateEvaluationDefaults defaults) {
 		this(registrySupplier, options, rootVariable, inputCmdResolver, expertCmdResolver, allowNoEscape, defaults,
-				Map.of());
+				Map.of(), Map.of());
 	}
 
 	TemplateFactory(Supplier<ConfigurableTemplateExpertRegistry> registrySupplier, TemplateParserOptions options,
 			String rootVariable, CmdResolver inputCmdResolver, CmdResolver expertCmdResolver, boolean allowNoEscape,
 			TemplateEvaluationDefaults defaults, Map<String, Template<?>> templates) {
+		this(registrySupplier, options, rootVariable, inputCmdResolver, expertCmdResolver, allowNoEscape, defaults,
+				templates, Map.of());
+	}
+
+	TemplateFactory(Supplier<ConfigurableTemplateExpertRegistry> registrySupplier, TemplateParserOptions options,
+			String rootVariable, CmdResolver inputCmdResolver, CmdResolver expertCmdResolver, boolean allowNoEscape,
+			TemplateEvaluationDefaults defaults, Map<String, Template<?>> templates,
+			Map<String, PlateScriptLibrary> libraries) {
 		this.registry = new Lazy<>(registrySupplier);
 		this.options = Objects.requireNonNull(options, "options");
 		this.rootVariable = Objects.requireNonNull(rootVariable, "rootVariable");
@@ -57,6 +66,7 @@ public final class TemplateFactory {
 		this.allowNoEscape = allowNoEscape;
 		this.defaults = Objects.requireNonNull(defaults, "defaults");
 		this.templates = Map.copyOf(templates);
+		this.libraries = Map.copyOf(libraries);
 	}
 
 	public static TemplateFactoryBuilder builder() {
@@ -70,37 +80,37 @@ public final class TemplateFactory {
 
 	public TemplateFactory options(TemplateParserOptions options) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory rootVariable(String rootVariable) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory cmdResolver(CmdResolver cmdResolver) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, cmdResolver, cmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory inputCmdResolver(CmdResolver inputCmdResolver) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory expertCmdResolver(CmdResolver expertCmdResolver) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory allowNoEscape(boolean allowNoEscape) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory defaults(TemplateEvaluationDefaults defaults) {
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, templates);
+				allowNoEscape, defaults, templates, libraries);
 	}
 
 	public TemplateFactory withTemplate(String name, Template<?> template) {
@@ -115,7 +125,17 @@ public final class TemplateFactory {
 		Map<String, Template<?>> derived = new LinkedHashMap<>(templates);
 		derived.put(name, template);
 		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
-				allowNoEscape, defaults, derived);
+				allowNoEscape, defaults, derived, libraries);
+	}
+
+	public TemplateFactory withLibrary(PlateScriptLibrary library) {
+		Objects.requireNonNull(library, "library");
+		if (libraries.containsKey(library.name()))
+			throw new IllegalArgumentException("PlateScript library already registered: " + library.name());
+		Map<String, PlateScriptLibrary> derived = new LinkedHashMap<>(libraries);
+		derived.put(library.name(), library);
+		return new TemplateFactory(this::prototypeRegistry, options, rootVariable, inputCmdResolver, expertCmdResolver,
+				allowNoEscape, defaults, templates, derived);
 	}
 
 	public TemplateFactory defaultLocale(Locale locale) {
@@ -140,7 +160,7 @@ public final class TemplateFactory {
 			ConfigurableTemplateExpertRegistry derived = prototypeRegistry();
 			configurer.accept(derived);
 			return derived;
-		}, options, rootVariable, inputCmdResolver, expertCmdResolver, allowNoEscape, defaults, templates);
+		}, options, rootVariable, inputCmdResolver, expertCmdResolver, allowNoEscape, defaults, templates, libraries);
 	}
 
 	public <I extends GenericEntity> TypedTemplateFactory<I> withRoot(EntityType<I> rootType) {
@@ -225,6 +245,10 @@ public final class TemplateFactory {
 
 	Map<String, Template<?>> templates() {
 		return templates;
+	}
+
+	Map<String, PlateScriptLibrary> libraries() {
+		return libraries;
 	}
 
 	private static GenericModelTypeReflection typeReflection() {

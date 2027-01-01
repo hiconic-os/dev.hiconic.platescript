@@ -189,6 +189,8 @@ public class StandardExpressionFormSemantics {
 		return parser.declareFunction(source, rootScript && scopes.size() == 1);
 	}
 
+	boolean isTopLevelScript() { return rootScript && scopes.size() == 1; }
+
 	Maybe<ParsedValueExpression> resolvePlateScriptMap(String iterable, String variable, String body) {
 		return resolveEachParts(iterable, false, variable, body, true);
 	}
