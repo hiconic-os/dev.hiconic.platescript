@@ -39,7 +39,8 @@ paths.fileName("report", "pdf");
 
 The descriptor is an offer, while the script import is the selection. Library
 names are unique across the classpath. A missing resource, duplicate name, or
-invalid declaration fails during library installation. Libraries currently
+invalid declaration fails during library installation. Compilation is eager;
+the host installs the catalog before parsing a consumer script. Libraries currently
 contain function declarations. Dependencies between script libraries and RX
 contributions with hosted Java experts still need a separate compilation order
 and registration contract. An RX module can also call
